@@ -1,27 +1,21 @@
 {
     "version": "2.0.0",
     "tasks": [
-      {
-        "label": "Build and Flash (run.sh via Git Bash)",
-        "type": "shell",
-        "command": "bash",
-        "args": [
-          "./run.sh"
-        ],
-        "options": {
-          "cwd": "${workspaceFolder}"
+        {
+            "label": "Configure MSPM0",
+            "type": "process",
+            "command": "cmake",
+            "args": ["-S", "${workspaceFolder}", "-B", "${workspaceFolder}/build/seekfree", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug"],
+            "problemMatcher": []
         },
-        "problemMatcher": [],
-        "presentation": {
-          "echo": true,
-          "reveal": "always",
-          "panel": "shared"
-        },
-        "group": {
-          "kind": "build",
-          "isDefault": true
+        {
+            "label": "Build MSPM0",
+            "type": "process",
+            "command": "cmake",
+            "args": ["--build", "${workspaceFolder}/build/seekfree"],
+            "dependsOn": "Configure MSPM0",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": "$gcc"
         }
-      }
     ]
-  }
-  
+}

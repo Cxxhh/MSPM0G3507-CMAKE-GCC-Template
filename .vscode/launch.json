@@ -1,7 +1,4 @@
 {
-    // 使用 IntelliSense 了解相关属性。 
-    // 悬停以查看现有属性的描述。
-    // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
         {
@@ -9,29 +6,11 @@
             "request": "launch",
             "name": "probe-rs Debug (MSPM0G3507)",
             "cwd": "${workspaceFolder}",
+            "preLaunchTask": "Build MSPM0",
             "connectUnderReset": false,
             "chip": "MSPM0G3507",
-            "flashingConfig": {
-                "flashingEnabled": true,
-                "haltAfterReset": true
-            },
-            "coreConfigs": [
-                {
-                    "coreIndex": 0,
-                    "programBinary": "build/empty.elf"
-                }
-            ]
-        },
-        {
-            "name": "Cortex Debug",
-            "cwd": "${workspaceFolder}",
-            "executable": "./build/empty.elf",
-            "request": "launch",
-            "type": "cortex-debug",
-            "runToEntryPoint": "main",
-            "servertype": "pyocd",
-            "targetId": "mspm0l1306",
-            "cmsisPack": "TexasInstruments.MSPM0L_DFP.1.2.1.pack"
+            "flashingConfig": { "flashingEnabled": true, "haltAfterReset": true },
+            "coreConfigs": [{ "coreIndex": 0, "programBinary": "build/seekfree/mspm0g3507.elf" }]
         }
     ]
 }

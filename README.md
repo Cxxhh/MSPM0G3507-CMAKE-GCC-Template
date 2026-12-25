@@ -1,140 +1,201 @@
-# MSPM0G3507-CMAKE-GCC-Template
+# MSPM0G3507 CMake 工程
 
-这是一个适用于 [TI MSPM0G3507 微控制器](https://www.ti.com/product/MSPM0G3507) 的嵌入式项目模板，基于 **CMake** 构建系统、**ARM GCC** 工具链，使用 **Ninja** 加速构建流程，并集成 [Probe-rs](https://probe.rs/) 实现程序烧录与调试。
+使用 CMake、Arm GNU Toolchain 和逐飞 MSPM0G3507 开源库构建裸机固件（不含 RTOS）。应用入口是 `src/main.c`，示例每秒翻转一次 PA14。
 
-本模板适用于裸机（无 RTOS）开发，助力开发者快速构建高效、结构清晰的嵌入式工程。
+本教程以 Windows 为主，从安装工具到烧录、调试依次说明。
 
-> 💡 尚未配置开发环境？可参考：[cmake_ninja_clangd_stm32_dev_env 教程](https://github.com/linkyourbin/cmake_ninja_clangd_stm32_dev_env/blob/master/tut.md) 或者 [bilibili 视频教程](https://www.bilibili.com/video/BV11tj9zDEVa/?spm_id_from=333.1007.top_right_bar_window_history.content.click&vd_source=9e440f398c1d1374db8629d6beed4370)
-> 🔄 需要适配其他 MSPM0 系列芯片？可基于本模板裁剪移植  
-> 📌 本项目参考并整合以下优秀开源模板：
-> - [MSPM0-CMAKE-GCC-Template](https://github.com/zhzhongshi/MSPM0-CMAKE-GCC-Template)
-> - [cmake_ninja_clangd_stm32_dev_env](https://github.com/linkyourbin/cmake_ninja_clangd_stm32_dev_env)
+## 快速开始
 
----
+工具都装好后：
 
-## 🧱 项目结构
-
-```
-MSPM0-CMAKE-GCC-TEMPLATE/
-├── .cache/                 # 构建缓存（自动生成）
-├── .vscode/                # VS Code 配置（如 launch.json, settings.json 等）
-├── BSP/                    # 板级支持包（Board Support Package）
-├── Core/                   # 主应用代码（如 main.c）
-├── Driver/                 # 驱动代码，包括 CMSIS 和 TI DriverLib
-├── .clang-format           # Clang 格式化规则
-├── .clangd                 # Clangd 智能提示配置
-├── .gitignore              # Git 忽略规则
-├── CMakeLists.txt          # 顶层 CMake 构建配置
-├── mspm0g3507.lds          # 链接脚本（Linker Script）
-├── probe-rs_supportd.txt   # Probe-rs 调试支持文件
-├── README.md               # 项目说明文档
-└── run.sh                  # 构建/运行脚本（Shell）
+```bat
+copy .env.example .env
+notepad .env
+run.bat
 ```
 
----
+在 `.env` 中填好工具目录，然后在菜单里选“构建”或“构建并烧录”。
 
-## 📦 环境依赖
+## 1. 安装工具
 
-- [ARM GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain)
-- [CMake](https://cmake.org/download/)
-- [Ninja](https://ninja-build.org/)
-- [VS Code](https://code.visualstudio.com/)（推荐安装 Clangd 插件）
+| 工具 | 用途 | 说明 |
+| --- | --- | --- |
+| [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) | 编译 | 选 `arm-none-eabi` 版本，已用 14.2.Rel1 测试 |
+| [CMake](https://cmake.org/download/) | 配置工程 | 3.20 或更新版本 |
+| [Ninja](https://github.com/ninja-build/ninja/releases) | 执行构建 | 解压即用 |
+| [OpenOCD](https://github.com/xpack-dev-tools/openocd-xpack/releases/tag/v0.12.0-7) | 烧录 | 必须支持 MSPM0，见下文 |
+| [probe-rs](https://probe.rs/docs/getting-started/installation/) | 烧录、VS Code 调试 | 可选 |
 
----
+### OpenOCD 版本
 
-## ⚙️ 构建命令
+推荐 [xPack OpenOCD 0.12.0-7](https://github.com/xpack-dev-tools/openocd-xpack/releases/tag/v0.12.0-7)，已包含 MSPM0 支持。下载 `xpack-openocd-0.12.0-7-win32-x64.zip`，解压到固定目录，例如 `C:/tools`，然后把 `.env` 中的 `OPENOCD_BIN` 设为 `C:/tools/xpack-openocd-0.12.0-7/bin`。
 
-在终端中运行以下命令完成构建：
+不要只复制 `openocd.exe`，它需要同目录的 DLL 和上一级 `openocd/scripts` 中的配置文件。
 
-```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE
-cmake --build build
+不同构建的芯片配置文件名不同，`OPENOCD_TARGET` 要与之对应：
+
+| 构建 | MSPM0 支持 | `OPENOCD_TARGET` |
+| --- | --- | --- |
+| xPack 0.12.0-7 | 有 | `target/ti_mspm0.cfg` |
+| OpenOCD 官方 `latest` | 有 | `target/ti/mspm0.cfg` |
+| OpenOCD 官方 0.12.0 | 无 | 不可用 |
+
+## 2. 配置 .env
+
+`.env` 保存本机的工具路径，不提交到 Git；`.env.example` 是提交到仓库的模板。
+
+| 设置 | 含义 | 留空时 |
+| --- | --- | --- |
+| `ARM_TOOLCHAIN_BIN` | `arm-none-eabi-gcc.exe` 所在目录 | 从 PATH 查找 |
+| `CMAKE_BIN` | `cmake.exe` 所在目录 | 从 PATH 查找 |
+| `NINJA_BIN` | `ninja.exe` 所在目录 | 从 PATH 查找 |
+| `FLASH_TOOL` | 烧录工具，`openocd` 或 `probe-rs` | `probe-rs` |
+| `OPENOCD_BIN` | `openocd.exe` 所在目录 | 从 PATH 查找 |
+| `OPENOCD_INTERFACE` | 调试器配置文件 | `interface/xds110.cfg` |
+| `OPENOCD_TARGET` | 芯片配置文件 | `target/ti_mspm0.cfg` |
+| `PROBE_RS_BIN` | `probe-rs.exe` 所在目录 | 从 PATH 查找 |
+
+- 路径填目录，不要填到 `.exe`；含空格也不需要引号。
+- 注释单独占一行，不能写在值后面。
+- 修改编译器或 Ninja 路径后，`run.bat` 会自动重新配置构建目录。
+- `.env` 只对 `run.bat` 生效。VS Code 任务、`run.sh` 和手动执行的 `cmake` 使用系统 PATH。
+
+不确定工具在哪里时，可用 `where arm-none-eabi-gcc` 查找已加入 PATH 的工具。
+
+## 3. 构建
+
+直接运行 `run.bat` 会显示菜单：上下键选择，回车执行，数字直达，Tab 切换 Debug / Release，Esc 退出。也可以带参数直接执行：
+
+```bat
+run.bat build
+run.bat build Release
+run.bat rebuild
+run.bat flash
+run.bat reset
 ```
 
----
+依次为：构建 Debug、构建 Release、清理后重新构建、构建并烧录、复位芯片。各命令都可在末尾加 `Release`。
 
-## 🛠️ Probe-rs 烧录与调试
+Debug 输出到 `build/seekfree`，Release 输出到 `build/seekfree-release`，产物为 `mspm0g3507.elf`、`.hex`、`.bin` 和 `.map`。
 
-### 烧录与复位
+Linux / macOS 可用 `sh run.sh`，它只构建 Debug，不烧录。也可以手动构建：
 
-```bash
-# 烧录程序
-probe-rs download --chip MSPM0G3507 build/your.elf
-
-# 复位芯片
-probe-rs reset --chip MSPM0G3507
+```sh
+cmake -S . -B build/seekfree -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/seekfree
 ```
 
-### VS Code 调试配置（launch.json 示例）
+## 4. 接线与烧录
 
-如需在 Debug 模式下使用 VS Code 调试，可使用以下配置：
+芯片只支持 SWD 调试。使用外接调试器时连接：
 
-```json
-"configurations": [
-    {
-        "type": "probe-rs-debug",
-        "request": "launch",
-        "name": "probe-rs Debug (MSPM0G3507)",
-        "cwd": "${workspaceFolder}",
-        "connectUnderReset": false,
-        "chip": "MSPM0G3507",
-        "flashingConfig": {
-            "flashingEnabled": true,
-            "haltAfterReset": true
-        },
-        "coreConfigs": [
-            {
-                "coreIndex": 0,
-                "programBinary": "build/empty.elf"
-            }
-        ]
+| 调试器 | MSPM0G3507 |
+| --- | --- |
+| SWDIO | PA19 |
+| SWCLK | PA20 |
+| GND | GND |
+| NRST（建议） | NRST |
+
+目标板需要供电，调试器与目标板必须共地。
+
+按调试器设置 `.env` 中的 `OPENOCD_INTERFACE`：
+
+- XDS110（TI LaunchPad 板载）：`interface/xds110.cfg`
+- DAPLink 等 CMSIS-DAP 调试器：`interface/cmsis-dap.cfg`
+
+然后运行 `run.bat flash`。它等价于：
+
+```sh
+openocd -f interface/xds110.cfg -f target/ti_mspm0.cfg -c "program build/seekfree/mspm0g3507.elf verify reset exit"
+```
+
+烧录成功后，PA14 每秒翻转一次。本工程尚未进行硬件烧录验证。
+
+## 5. VS Code 开发与调试
+
+1. 安装 clangd、probe-rs（Debugger for probe-rs）扩展，并安装 probe-rs。
+2. 把 CMake、Ninja、编译链和 probe-rs 加入系统 PATH，然后重启 VS Code。
+3. 按 `Ctrl+Shift+B` 构建。clangd 使用 `build/seekfree/compile_commands.json`，所以至少要先构建一次 Debug。
+4. 按 `F5` 构建、烧录并开始调试。
+
+`F5` 固定使用 probe-rs，不受 `.env` 中 `FLASH_TOOL` 的影响。
+
+## 6. 编写应用
+
+`src/main.c` 的基本结构：
+
+```c
+#include "zf_common_headfile.h"
+
+int main(void)
+{
+    clock_init(SYSTEM_CLOCK_80M);
+    gpio_init(A14, GPO, GPIO_LOW, GPO_PUSH_PULL);
+
+    while (1) {
+        gpio_toggle_level(A14);
+        system_delay_ms(1000);
     }
-]
+}
 ```
 
-更多调试配置说明详见 [Probe-rs 官方文档](https://probe.rs/docs/tools/debugger/)。
+**添加源文件**：把 `.c` 放进 `src/`，并加入 `CMakeLists.txt` 的 `add_executable`；头文件放进 `include/`。逐飞库目录中的 `.c` 会自动加入。
 
----
+**串口打印**：先调用 `debug_init()`，再使用 `printf`。默认为 UART0，TX = PA10，RX = PA11，波特率 115200。
 
-## 🧪 已验证平台
+**周期任务**：用 PIT 定时中断，中断入口已在 `src/isr.c` 中写好。回调里只做短小的工作，不要延时或打印：
 
-- 微控制器：MSPM0G3507
-- 构建工具链：ARM GCC 14.x
-- IDE 支持：VS Code + Clangd / CMake Tools / Probe-rs
+```c
+static volatile uint8 flag_10ms = 0;
 
----
+static void on_10ms(uint32 state, void *ptr)
+{
+    flag_10ms = 1;
+}
 
-## 📝 更新日志
+/* 在 clock_init() 之后调用 */
+pit_ms_init(PIT_TIM_G0, 10, on_10ms, NULL);
+```
 
-> 记录项目的重要更新内容。
+主循环检测到 `flag_10ms` 后清零并执行任务。
 
-### v1.0.2 - 2025-05-29
-- 新增 bat脚本,可在windows下使用。
-- 添加 `task.json` 文件 VS Code 任务配置,可在 VS Code 调试时自动生成 elf 文件。
+## 工程结构
 
-### v1.0.1 - 2025-05-28
-- 新增 BSP 模块用于存放驱动代码。
-- 添加 `probe-rs_supportd.txt` 支持文件。
-- 优化 CMakeLists.txt 构建配置。
-- 丰富 `README.md` 文档，加入调试配置说明。
-- 改进 `run.sh` 自动化脚本。
-- 测试自定义 VS Code 插件与 probe-rs 联调功能。
+```text
+├── .env.example               # 本机工具配置模板
+├── CMakeLists.txt
+├── cmake/arm-none-eabi.cmake  # GCC 交叉编译工具链
+├── run.bat                    # Windows 菜单入口
+├── run.sh                     # Linux / macOS 构建脚本
+├── scripts/run.ps1            # run.bat 的实现
+├── src/                       # 应用、中断和 GCC 启动代码
+├── include/                   # 应用头文件
+├── third_party/seekfree/      # 逐飞库、配套 TI SDK 和许可文件
+└── mspm0g3507.lds             # GCC 链接脚本
+```
 
-### v1.0.0 - 2025-05-27
-- 初始模板发布。
-- 完成项目结构搭建（Core, Driver 等目录）。
-- 集成 CMake + ARM GCC + Ninja 构建链。
-- 添加 VS Code 支持与 Clang 格式配置。
-- 提供基础构建脚本 `run.sh`。
+## 常见问题
 
----
+**提示找不到某个工具**：检查 `.env` 中对应的 `*_BIN`，应为目录且其中有该 `.exe`。
 
-## 📄 许可证
+**OpenOCD 提示 `Can't find target/ti_mspm0.cfg`**：`OPENOCD_TARGET` 与所用构建不匹配、版本不支持 MSPM0，或解压不完整，见“OpenOCD 版本”。
 
-本项目基于 MIT 许可证，详见 [LICENSE](./LICENSE)。
+**OpenOCD 找不到调试器**：检查 USB 连接和 `OPENOCD_INTERFACE`，并关闭正在占用调试器的程序（CCS、Keil、VS Code 调试会话等）。
 
----
+**程序烧录成功但不运行**：默认时钟配置依赖 40 MHz 外部晶振，请确认板上有该晶振。
 
-## 🙋‍♂️ 贡献与反馈
+**链接时提示 `wchar_t` 大小不同**：见下方适配说明，属于已知提示。
 
-欢迎提交 Issue 和 PR！如需支持其他 MSPM0 系列芯片，欢迎参与共建。
+**`clock_get_time_ms()` 不再增加**：逐飞延时函数会重新配置 SysTick 并关闭其中断。需要持续计时请改用 PIT。
+
+## 适配说明
+
+- 逐飞源码来自 [chenguanyi/MSPM0G3507](https://github.com/chenguanyi/MSPM0G3507)，提交 `8a6329aa6e02d63ba23d2ed0d8f0e24cc17e376c`。使用其 `zf_common`、`zf_components`、`zf_driver`、`zf_device` 和配套 SDK；`components/seekfree_assistant` 是另一份同名组件，未加入构建。
+- 逐飞提供的启动文件是 Keil 汇编版本；本工程使用原模板中的 TI GCC 启动文件和链接脚本。
+- 逐飞的 SysConfig 输出包含同名时钟函数，本工程将 TI DriverLib 中对应的四个实现设为弱符号，以使用逐飞的配置实现。
+- 逐飞调试代码的 `fputc` 声明已适配 GCC，并为 newlib 增加 `_write`。
+- 上游只提供 `zf_device_config.lib` 中的设备配置数据，没有对应源码。该库由 Arm 工具链编译，使用 2 字节 `wchar_t`，GCC newlib 使用 4 字节，因此链接器可能提示宽字符 ABI 差异。该库导出的三个符号是字节数组，应用与该库之间不应传递 `wchar_t`。外设功能仍需在硬件上验证。
+
+## 许可
+
+逐飞库的版权声明及 GPL-3.0 许可证见 `third_party/seekfree/`。TI SDK 和 CMSIS 等第三方文件保留各自的许可声明。分发包含逐飞库的固件或源码时请遵守相应许可证。
